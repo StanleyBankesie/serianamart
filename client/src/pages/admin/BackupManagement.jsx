@@ -19,6 +19,7 @@ import {
   AlertCircle,
   CheckCircle,
   ArrowLeft,
+  Settings,
 } from "lucide-react";
 import { toast } from "react-toastify";
 import { api } from "../../api/client.js";
@@ -171,6 +172,13 @@ export default function BackupManagement() {
           <Text type="secondary">Manage your local and cloud backups.</Text>
         </div>
         <Space>
+          <Button
+            type="default"
+            icon={<Settings size={16} />}
+            onClick={() => navigate("/system-configuration/backups")}
+          >
+            Cloud Storage Settings
+          </Button>
           <Button
             type="default"
             icon={<HardDrive size={16} />}

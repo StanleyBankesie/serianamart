@@ -87,12 +87,22 @@ export default function BackupPage() {
           <h1 className="text-2xl font-bold text-slate-800 dark:text-white">Backup Settings</h1>
           <p className="text-slate-500 text-sm">Configure automated backup integrations.</p>
         </div>
-        <button 
-          onClick={() => navigate("/administration?section=System%20Health%20%26%20Settings")} 
-          className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 dark:bg-slate-700 dark:hover:bg-slate-600 dark:text-slate-200 rounded shadow-sm transition"
-        >
-          Back to Menu
-        </button>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => navigate("/administration/backups")}
+            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded shadow-sm transition"
+          >
+            Manage Backups & Trigger
+          </button>
+          <button 
+            type="button"
+            onClick={() => navigate("/administration?section=System%20Health%20%26%20Settings")} 
+            className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 dark:bg-slate-700 dark:hover:bg-slate-600 dark:text-slate-200 rounded shadow-sm transition"
+          >
+            Back to Menu
+          </button>
+        </div>
       </div>
 
       {loading ? (

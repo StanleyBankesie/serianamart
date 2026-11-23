@@ -246,6 +246,7 @@ export async function runBackup(isManual = false, localOnly = false, cloudOnly =
     const rows = await query(`
       SELECT setting_key, setting_value FROM adm_system_settings 
       WHERE setting_key LIKE 'BACKUP_%' AND (company_id IS NULL OR company_id = 1)
+      ORDER BY id ASC
     `);
     for (const r of rows) {
       dbConfig[r.setting_key] = r.setting_value;

@@ -28,6 +28,7 @@ import UserPermissions from "./access-control/UserPermissionsNew.jsx";
 import DashboardPermissions from "../../../pages/admin/DashboardPermissions.jsx";
 import NotificationSettings from "./notifications/NotificationSettings.jsx";
 import AdminAnalytics from "../business-intelligence/AdminAnalytics.jsx";
+import BackupManagement from "../../admin/BackupManagement.jsx";
 
 export const administrationSections = [
   {
@@ -59,6 +60,15 @@ export const administrationSections = [
         actions: [
           { label: "View", path: "/administration/diagnostics", type: "outline" }
         ], type: "outline" }
+        ],
+      },
+      {
+        title: "Backup Management",
+        description: "Trigger manual backups and manage cloud/local archives",
+        path: "/administration/backups",
+        icon: "💾",
+        actions: [
+          { label: "View", path: "/administration/backups", type: "outline" }
         ],
       },
     ],
@@ -404,6 +414,7 @@ export default function AdministrationHome() {
       />
       <Route path="/settings" element={<SettingsPage />} />
       <Route path="/diagnostics" element={<DiagnosticsPage />} />
+      <Route path="/backups" element={<BackupManagement />} />
       <Route path="/settings/templates" element={<DocumentTemplatesPage />} />
       <Route path="/access/roles" element={<RoleManagement />} />
       <Route path="/access/user-permissions" element={<UserPermissions />} />
