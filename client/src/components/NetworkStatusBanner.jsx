@@ -110,14 +110,31 @@ export default function NetworkStatusBanner() {
       setDismissed(false);
     }
 
+    // 4. Custom API network success event dispatched when an API request succeeds
+    function handleApiNetworkSuccess() {
+      setNetworkState((prev) => {
+        if (!prev.hasError) return prev;
+        return {
+          hasError: false,
+          isRestored: true,
+          title: "Connection Restored",
+        };
+      });
+      setTimeout(() => {
+        setNetworkState((prev) => (prev.isRestored ? { hasError: false, isRestored: false } : prev));
+      }, 2500);
+    }
+
     window.addEventListener("online", handleBrowserOnline);
     window.addEventListener("offline", handleBrowserOffline);
     window.addEventListener("omnisuite:network-error", handleApiNetworkError);
+    window.addEventListener("omnisuite:network-success", handleApiNetworkSuccess);
 
     return () => {
       window.removeEventListener("online", handleBrowserOnline);
       window.removeEventListener("offline", handleBrowserOffline);
       window.removeEventListener("omnisuite:network-error", handleApiNetworkError);
+      window.removeEventListener("omnisuite:network-success", handleApiNetworkSuccess);
     };
   }, []);
 

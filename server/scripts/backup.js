@@ -93,21 +93,32 @@ function compressFile(sourceFile, outPath) {
 // Upload to S3 or Backblaze B2 (Generic S3 compatible upload)
 async function uploadToS3Compatible(filePath, fileName, config, providerName) {
   try {
-    if (!config.bucket || !config.accessKeyId || !config.secretAccessKey) {
+    const rawBucket = (config.bucket || "").trim();
+    const rawAccessKeyId = (config.accessKeyId || "").trim().replace(/^["']|["']$/g, "");
+    const rawSecretAccessKey = (config.secretAccessKey || "").trim().replace(/^["']|["']$/g, "");
+    let endpointUrl = (config.endpoint || "").trim().replace(/^["']|["']$/g, "");
+
+    if (!rawBucket || !rawAccessKeyId || !rawSecretAccessKey) {
       throw new Error(`[Backup] ${providerName} configuration missing or incomplete. Please check your cloud storage settings.`);
+    }
+
+    // Auto-detect region if not explicitly provided (e.g. Backblaze B2 s3.us-west-004.backblazeb2.com)
+    let region = (config.region || "").trim();
+    if (!region && endpointUrl) {
+      const match = endpointUrl.match(/s3\.([a-z0-9-]+)\.backblazeb2\.com/i);
+      if (match) region = match[1];
     }
     
     const s3Config = {
-      region: config.region || "us-east-1",
+      region: region || "us-east-1",
       credentials: {
-        accessKeyId: config.accessKeyId,
-        secretAccessKey: config.secretAccessKey,
+        accessKeyId: rawAccessKeyId,
+        secretAccessKey: rawSecretAccessKey,
       },
       forcePathStyle: true // Needed for many S3-compatible providers
     };
     
-    if (config.endpoint) {
-      let endpointUrl = config.endpoint;
+    if (endpointUrl) {
       if (!/^https?:\/\//i.test(endpointUrl)) {
         endpointUrl = 'https://' + endpointUrl;
       }
@@ -117,12 +128,12 @@ async function uploadToS3Compatible(filePath, fileName, config, providerName) {
     const s3Client = new S3Client(s3Config);
     const fileStream = fs.createReadStream(filePath);
     const command = new PutObjectCommand({
-      Bucket: config.bucket,
+      Bucket: rawBucket,
       Key: `backups/${fileName}`,
       Body: fileStream,
     });
     
-    console.log(`[Backup] Uploading ${fileName} to ${providerName} bucket ${config.bucket}...`);
+    console.log(`[Backup] Uploading ${fileName} to ${providerName} bucket ${rawBucket} (region: ${region || "us-east-1"})...`);
     await s3Client.send(command);
     console.log(`[Backup] Successfully uploaded ${fileName} to ${providerName}.`);
     return true;
@@ -175,21 +186,31 @@ async function uploadToGoogleDrive(filePath, fileName, config) {
 // Cleanup cloud backups older than 10 days
 async function cleanupS3CompatibleOldFiles(config, providerName) {
   try {
-    if (!config.bucket || !config.accessKeyId || !config.secretAccessKey) return;
+    const rawBucket = (config.bucket || "").trim();
+    const rawAccessKeyId = (config.accessKeyId || "").trim().replace(/^["']|["']$/g, "");
+    const rawSecretAccessKey = (config.secretAccessKey || "").trim().replace(/^["']|["']$/g, "");
+    let endpointUrl = (config.endpoint || "").trim().replace(/^["']|["']$/g, "");
+
+    if (!rawBucket || !rawAccessKeyId || !rawSecretAccessKey) return;
     
+    let region = (config.region || "").trim();
+    if (!region && endpointUrl) {
+      const match = endpointUrl.match(/s3\.([a-z0-9-]+)\.backblazeb2\.com/i);
+      if (match) region = match[1];
+    }
+
     const s3Config = {
-      region: config.region || "us-east-1",
-      credentials: { accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey },
+      region: region || "us-east-1",
+      credentials: { accessKeyId: rawAccessKeyId, secretAccessKey: rawSecretAccessKey },
       forcePathStyle: true
     };
-    if (config.endpoint) {
-      let endpointUrl = config.endpoint;
+    if (endpointUrl) {
       if (!/^https?:\/\//i.test(endpointUrl)) endpointUrl = 'https://' + endpointUrl;
       s3Config.endpoint = endpointUrl;
     }
     
     const s3Client = new S3Client(s3Config);
-    const listCommand = new ListObjectsV2Command({ Bucket: config.bucket, Prefix: "backups/" });
+    const listCommand = new ListObjectsV2Command({ Bucket: rawBucket, Prefix: "backups/" });
     const response = await s3Client.send(listCommand);
     if (!response.Contents) return;
     

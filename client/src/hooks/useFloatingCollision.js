@@ -18,6 +18,10 @@ let debounceTimer = null;
 let scheduledRafId = null;
 let heartbeatIntervalId = null;
 let lastCalculatedShift = 0;
+let listenersAttached = false;
+
+const handleScroll = () => scheduleCollisionCheck(60);
+const handleResize = () => scheduleCollisionCheck(60);
 
 /**
  * Extracts the current live translateY value from the element's computed transform matrix.
@@ -119,6 +123,7 @@ function isInteractiveCandidate(el) {
  */
 function runCollisionCheck() {
   if (registeredWidgets.size === 0) return;
+  if (typeof document !== "undefined" && document.hidden) return;
 
   // Query potential clickable interactive elements in the DOM
   const candidatesRaw = document.querySelectorAll(
@@ -280,16 +285,23 @@ function startGlobalListeners() {
     } catch {}
   }
 
-  window.addEventListener("scroll", () => scheduleCollisionCheck(60), {
-    capture: true,
-    passive: true,
-  });
-  window.addEventListener("resize", () => scheduleCollisionCheck(60), {
-    passive: true,
-  });
+  if (!listenersAttached) {
+    window.addEventListener("scroll", handleScroll, {
+      capture: true,
+      passive: true,
+    });
+    window.addEventListener("resize", handleResize, {
+      passive: true,
+    });
+    listenersAttached = true;
+  }
 
   if (!heartbeatIntervalId) {
-    heartbeatIntervalId = setInterval(() => scheduleCollisionCheck(0), 1000);
+    heartbeatIntervalId = setInterval(() => {
+      if (typeof document !== "undefined" && !document.hidden) {
+        scheduleCollisionCheck(0);
+      }
+    }, 2500);
   }
 
   scheduleCollisionCheck(0);
@@ -305,8 +317,11 @@ function stopGlobalListenersIfEmpty() {
     observerInstance.disconnect();
     observerInstance = null;
   }
-  window.removeEventListener("scroll", scheduleCollisionCheck);
-  window.removeEventListener("resize", scheduleCollisionCheck);
+  if (listenersAttached) {
+    window.removeEventListener("scroll", handleScroll, { capture: true });
+    window.removeEventListener("resize", handleResize);
+    listenersAttached = false;
+  }
 
   if (heartbeatIntervalId) {
     clearInterval(heartbeatIntervalId);

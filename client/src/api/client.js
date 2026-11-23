@@ -29,6 +29,7 @@ const WARM_CACHE_MAX_AGE_MS = Math.max(
 
 // State to track post-login grace period
 let _postLoginGraceUntil = 0;
+let consecutiveNetworkErrors = 0;
 
 export function startPostLoginGracePeriod(durationMs = 4000) {
   _postLoginGraceUntil = Date.now() + durationMs;
@@ -371,6 +372,15 @@ api.interceptors.response.use(
       // Silently ignore cache setup errors
       console.debug("Cache setup error (non-critical):", error.message);
     }
+
+    const isBackground = response?.config?.__background === true || response?.config?.__silent === true;
+    if (!isBackground && typeof window !== "undefined") {
+      consecutiveNetworkErrors = 0;
+      try {
+        window.dispatchEvent(new CustomEvent("omnisuite:network-success"));
+      } catch {}
+    }
+
     if (response && typeof response === "object") {
       return response;
     }
@@ -465,14 +475,33 @@ api.interceptors.response.use(
       : diagnoseNetworkIssue(error, { baseURL: api.defaults.baseURL });
 
     // Dispatch global event so UI banners and listeners are immediately notified
+    // Background/silent requests (avatars, poll checks) should never raise the intrusive banner
+    const isBackgroundReq =
+      originalRequest?.__background === true ||
+      originalRequest?.__silent === true ||
+      originalRequest?.__skipWarmCache === true;
+
+    const isExplicitlyOffline =
+      typeof navigator !== "undefined" && navigator.onLine === false;
+
     if (diagnosis.isNetworkError && typeof window !== "undefined") {
-      try {
-        window.dispatchEvent(
-          new CustomEvent("omnisuite:network-error", {
-            detail: diagnosis,
-          })
-        );
-      } catch {}
+      if (isExplicitlyOffline) {
+        try {
+          window.dispatchEvent(
+            new CustomEvent("omnisuite:network-error", { detail: diagnosis })
+          );
+        } catch {}
+      } else if (!isBackgroundReq) {
+        consecutiveNetworkErrors++;
+        // Allow a 1-request buffer for transient glitches before showing the intrusive banner
+        if (consecutiveNetworkErrors >= 2) {
+          try {
+            window.dispatchEvent(
+              new CustomEvent("omnisuite:network-error", { detail: diagnosis })
+            );
+          } catch {}
+        }
+      }
     }
 
     // Fabricate or enrich error.response so code accessing err?.response?.data?.message gets the diagnosis

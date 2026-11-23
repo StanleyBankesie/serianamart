@@ -163,14 +163,17 @@ export default function BackupPage() {
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">Endpoint</label>
                 <input type="text" className="w-full px-3 py-2 border rounded-md" value={settings.b2.endpoint} onChange={e => handleChange('b2', 'endpoint', e.target.value)} placeholder="e.g. https://s3.us-west-004.backblazeb2.com" />
+                <span className="text-xs text-slate-500">S3 Endpoint from B2 Bucket details (e.g. s3.us-west-004.backblazeb2.com)</span>
               </div>
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">Application Key ID</label>
-                <input type="text" className="w-full px-3 py-2 border rounded-md" value={settings.b2.access_key} onChange={e => handleChange('b2', 'access_key', e.target.value)} />
+                <label className="block text-sm font-medium text-slate-700 mb-1">Application Key ID (keyID)</label>
+                <input type="text" className="w-full px-3 py-2 border rounded-md" value={settings.b2.access_key} onChange={e => handleChange('b2', 'access_key', e.target.value)} placeholder="e.g. 004xxxxxxxxxxxx0000000001" />
+                <span className="text-xs text-slate-500">Must be an Application Key ID (keyID), not the Master Key or Key Name.</span>
               </div>
               <div>
                 <label className="block text-sm font-medium text-slate-700 mb-1">Application Key {settings.b2.has_secret && <span className="text-green-600 text-xs">(Saved)</span>}</label>
-                <input type="password" className="w-full px-3 py-2 border rounded-md" value={settings.b2.secret_key} onChange={e => handleChange('b2', 'secret_key', e.target.value)} placeholder={settings.b2.has_secret ? "Leave blank to keep existing" : ""} />
+                <input type="password" className="w-full px-3 py-2 border rounded-md" value={settings.b2.secret_key} onChange={e => handleChange('b2', 'secret_key', e.target.value)} placeholder={settings.b2.has_secret ? "Leave blank to keep existing" : "e.g. K004..."} />
+                <span className="text-xs text-slate-500">Secret applicationKey generated in B2.</span>
               </div>
             </div>
           </div>

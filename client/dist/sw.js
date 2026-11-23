@@ -85,7 +85,7 @@ async function staleWhileRevalidate(cacheName, request) {
   const networkPromise = (async () => {
     try {
       const ctrl = new AbortController();
-      const swTimeout = setTimeout(() => ctrl.abort(), 8000);
+      const swTimeout = setTimeout(() => ctrl.abort(), 25000);
       const resp = await fetch(request, { signal: ctrl.signal });
       clearTimeout(swTimeout);
       if (resp && resp.ok) {

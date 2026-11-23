@@ -56,11 +56,17 @@ export default function CompanyFeed({
   const [forceOpenComments, setForceOpenComments] = useState(false);
   const autoLoadedRef = useRef(false);
 
-  // Persist posts to localStorage under per-user key on change
+  // Persist lightweight snapshot of posts to localStorage under per-user key on change
   useEffect(() => {
     if (cacheKey && !(Number.isFinite(focusId) && focusId > 0) && posts.length > 0) {
       try {
-        localStorage.setItem(cacheKey, JSON.stringify(posts));
+        const lightweight = posts.slice(0, 10).map((p) => {
+          if (p?.image_url && String(p.image_url).length > 2048) {
+            return { ...p, image_url: null };
+          }
+          return p;
+        });
+        localStorage.setItem(cacheKey, JSON.stringify(lightweight));
       } catch {}
     }
   }, [posts, focusId, cacheKey]);

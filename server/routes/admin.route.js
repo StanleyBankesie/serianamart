@@ -3125,7 +3125,7 @@ router.post(
       
       const updates = [];
       const addUpdate = (key, val) => {
-        if (val !== undefined) updates.push([key, String(val).trim()]);
+        if (val !== undefined) { const cleaned = String(val).trim().replace(/^["']|["']$/g, ''); updates.push([key, cleaned]); }
       };
 
       // S3

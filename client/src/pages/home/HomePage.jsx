@@ -46,7 +46,6 @@ export default function HomePage() {
   // legacy chat widget removed
   const postRef = useRef(null);
   const pendingHeaderRef = useRef(null);
-  const [pendingHeight, setPendingHeight] = useState(null);
   const [reportsModules, setReportsModules] = useState([]);
   const [roleFeatures, setRoleFeatures] = useState([]);
   const [allFeatures, setAllFeatures] = useState([]);
@@ -230,30 +229,6 @@ export default function HomePage() {
     }),
     [],
   );
-
-  useEffect(() => {
-    function measure() {
-      try {
-        const root = postRef.current;
-        if (!root) return;
-        const card = root.parentElement;
-        const h = card ? card.offsetHeight : 0;
-        if (h && Math.abs(h - (pendingHeight || 0)) > 8) {
-          setPendingHeight(h);
-        }
-      } catch {}
-    }
-    measure();
-    const onResize = () => measure();
-    window.addEventListener("resize", onResize);
-    const t = setTimeout(measure, 50);
-    const t2 = setTimeout(measure, 250);
-    return () => {
-      window.removeEventListener("resize", onResize);
-      clearTimeout(t);
-      clearTimeout(t2);
-    };
-  }, [pendingHeight]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1210,12 +1185,7 @@ export default function HomePage() {
           </div>
           <div className="space-y-6">
             <div
-              className="bg-white dark:bg-slate-900 rounded-xl shadow-[0_8px_30px_rgb(0,0,0,0.03)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.2)] p-6 border border-slate-100 dark:border-slate-800/80 hover:border-slate-200/80 dark:hover:border-slate-700/80 hover:shadow-[0_12px_40px_rgb(0,0,0,0.06)] dark:hover:shadow-[0_12px_40px_rgb(0,0,0,0.25)] transition-all duration-300 relative overflow-hidden "
-              style={{
-                height: pendingHeight ? `${pendingHeight}px` : undefined,
-                display: "flex",
-                flexDirection: "column",
-              }}
+              className="bg-white dark:bg-slate-900 rounded-xl shadow-[0_8px_30px_rgb(0,0,0,0.03)] dark:shadow-[0_8px_30px_rgb(0,0,0,0.2)] p-6 border border-slate-100 dark:border-slate-800/80 hover:border-slate-200/80 dark:hover:border-slate-700/80 hover:shadow-[0_12px_40px_rgb(0,0,0,0.06)] dark:hover:shadow-[0_12px_40px_rgb(0,0,0,0.25)] transition-all duration-300 relative overflow-hidden flex flex-col h-full min-h-[400px] max-h-[850px]"
             >
               <div className="flex items-center justify-between mb-4">
                 <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
