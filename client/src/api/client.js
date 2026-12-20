@@ -579,11 +579,11 @@ export function setUserHeader(user) {
 const inflightGets = new Map();
 const MAX_CONCURRENT_GETS = Math.max(
   1,
-  Number(import.meta.env.VITE_MAX_CONCURRENT_GETS || 1), // Reduced to 1 to bypass strict ModSecurity rules
+  Number(import.meta.env.VITE_MAX_CONCURRENT_GETS || 3),
 );
 const GET_RETRY_LIMIT = Math.max(
   0,
-  Number(import.meta.env.VITE_GET_RETRY_LIMIT || 2),
+  Number(import.meta.env.VITE_GET_RETRY_LIMIT || 1),
 );
 const FOREGROUND_GET_CONCURRENCY = Math.max(
   1,
@@ -733,18 +733,18 @@ function delay(ms) {
 }
 
 function shouldRetryGet(error, attempt) {
-  if (attempt >= Math.max(GET_RETRY_LIMIT, 3)) return false; // Ensure we retry at least 3 times
-  if (
-    error?.response?.status === 500 ||
-    error?.response?.status === 502 ||
-    error?.response?.status === 403
-  )
-    return true; // Retry on server/WAF errors
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return false;
+  if (attempt >= GET_RETRY_LIMIT) return false;
+  if (error?.config?.__skipNetworkRetry === true) return false;
+  const status = Number(error?.response?.status) || 0;
+  // Never retry 403 (WAF/permission) or 500 (server error) to avoid retry storms
+  if (status === 502 || status === 503 || status === 504) {
+    return true;
+  }
   if (error?.response) return false;
   const msg = String(error?.message || "").toLowerCase();
   if (error?.code === "ECONNABORTED" || msg.includes("timeout of"))
     return false;
-  if (error?.config?.__skipNetworkRetry === true) return false;
   return true;
 }
 
@@ -762,7 +762,7 @@ async function runGetRequest(url, config) {
         throw error;
       }
       attempt += 1;
-      await delay(250 * attempt);
+      await delay(400 * attempt);
     }
   }
 }
@@ -850,7 +850,7 @@ api.get = function (url, config) {
     inflightGets.set(cacheKey, promise);
     promise
       .finally(() => {
-        setTimeout(() => inflightGets.delete(cacheKey), 200);
+        setTimeout(() => inflightGets.delete(cacheKey), 1000);
       })
       .catch(() => {});
     return promise;
