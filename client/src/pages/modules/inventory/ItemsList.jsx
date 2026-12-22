@@ -36,7 +36,7 @@ export default function ItemsList() {
   const [itemType, setItemType] = useState("");
   const [status, setStatus] = useState("");
   const [hasBarcode, setHasBarcode] = useState("");
-  const [pageSize, setPageSize] = useState(25);
+  const [pageSize, setPageSize] = useState(200);
   const [currentPage, setCurrentPage] = useState(1);
   const [sort, setSort] = useState({ key: "item_code", asc: true });
   const [refreshTick, setRefreshTick] = useState(0);
@@ -1583,6 +1583,8 @@ export default function ItemsList() {
                 <option value={25}>25 per page</option>
                 <option value={50}>50 per page</option>
                 <option value={100}>100 per page</option>
+                <option value={200}>200 per page</option>
+                <option value={500}>500 per page</option>
               </select>
             </div>
           </div>
