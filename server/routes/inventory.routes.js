@@ -1378,9 +1378,68 @@ router.get(
     try {
       const { companyId = null } = req.scope || {};
       const warehouseId = toNumber(req.query.warehouse_id) || null;
+      const includeAll = req.query.all === '1' || req.query.all === 'true';
+      const searchQ = String(req.query.q || '').trim();
+      const itemTypeFilter = String(req.query.item_type || '').trim();
+      const statusFilter = String(req.query.status || '').trim().toUpperCase();
+      const hasBarcodeFilter = String(req.query.has_barcode || '').trim().toUpperCase();
+      const includeStats = req.query.include_stats === '1' || req.query.include_stats === 'true';
+
+      const parsedLimit = req.query.limit !== undefined ? parseInt(req.query.limit, 10) : NaN;
+      const hasPagination = Number.isFinite(parsedLimit) && parsedLimit > 0;
+      const limitVal = hasPagination ? Math.min(Math.max(1, parsedLimit), 1000) : null;
+      const offsetVal = hasPagination
+        ? Math.max(0, parseInt(req.query.offset, 10) || 0)
+        : 0;
+
+      const sortColumnMap = {
+        item_code: 'i.item_code',
+        item_name: 'i.item_name',
+        item_type: 'i.item_type',
+        category_name: 'c.category_name',
+        group_name: 'g.group_name',
+        uom: 'i.uom',
+        stock_level: 'stock_level',
+        cost_price: 'i.cost_price',
+        selling_price: 'i.selling_price',
+        is_active: 'i.is_active',
+        created_at: 'i.created_at',
+      };
+      const sortKey = String(req.query.sort_by || '').trim();
+      const sortCol = sortColumnMap[sortKey] || 'i.item_name';
+      const sortDir = String(req.query.sort_dir || 'asc').toLowerCase() === 'desc' ? 'DESC' : 'ASC';
+
       // Ensure table and UOM column exists with proper defaults
       await ensureItemsTable();
       const sbWhere = warehouseId ? "WHERE warehouse_id = :warehouseId" : "";
+
+      const whereClauses = ["i.company_id = :companyId"];
+      const queryParams = { companyId: companyId || null, warehouseId };
+
+      if (!includeAll) {
+        whereClauses.push("i.is_active = 1");
+      }
+      if (statusFilter === 'Y' || statusFilter === '1' || statusFilter === 'TRUE') {
+        whereClauses.push("i.is_active = 1");
+      } else if (statusFilter === 'N' || statusFilter === '0' || statusFilter === 'FALSE') {
+        whereClauses.push("i.is_active = 0");
+      }
+      if (itemTypeFilter) {
+        whereClauses.push("i.item_type = :itemTypeFilter");
+        queryParams.itemTypeFilter = itemTypeFilter;
+      }
+      if (hasBarcodeFilter === 'Y') {
+        whereClauses.push("(i.barcode IS NOT NULL AND TRIM(i.barcode) <> '')");
+      } else if (hasBarcodeFilter === 'N') {
+        whereClauses.push("(i.barcode IS NULL OR TRIM(i.barcode) = '')");
+      }
+      if (searchQ) {
+        whereClauses.push("(i.item_name LIKE :qLike OR i.item_code LIKE :qLike OR i.barcode LIKE :qLike)");
+        queryParams.qLike = `%${searchQ}%`;
+      }
+      const whereSql = whereClauses.join(" AND ");
+      const limitSql = hasPagination ? `LIMIT ${limitVal} OFFSET ${offsetVal}` : "";
+
       const rows = await query(
         `
         SELECT
@@ -1419,10 +1478,10 @@ router.get(
           i.is_stockable,
           i.is_sellable,
           i.is_purchasable,
-           i.is_active,
-           COALESCE(sb.qty, 0) AS stock_level,
-           i.created_at
-          FROM inv_items i
+          i.is_active,
+          COALESCE(sb.qty, 0) AS stock_level,
+          i.created_at
+         FROM inv_items i
          LEFT JOIN inv_item_types it
            ON it.company_id = i.company_id
           AND it.type_code = i.item_type
@@ -1441,14 +1500,55 @@ router.get(
          ) sb
            ON sb.company_id = i.company_id
           AND sb.item_id = i.id
-          WHERE i.company_id = :companyId
-          ${req.query.all !== '1' && req.query.all !== 'true' ? "AND i.is_active = 1" : ""}
-         ORDER BY i.item_name ASC
-         LIMIT 2000
+         WHERE ${whereSql}
+         ORDER BY ${sortCol} ${sortDir}
+         ${limitSql}
         `,
-        { companyId: companyId || null, warehouseId },
+        queryParams,
       );
-      res.json({ items: rows });
+
+      let total = rows.length;
+      if (hasPagination) {
+        const countRows = await query(
+          `SELECT COUNT(*) AS total FROM inv_items i WHERE ${whereSql}`,
+          queryParams,
+        );
+        total = Number(countRows?.[0]?.total || 0);
+      }
+
+      const payload = { items: rows, total };
+
+      if (includeStats) {
+        const statsRows = await query(
+          `
+          SELECT
+            COUNT(*) AS total,
+            SUM(CASE WHEN i.is_active = 1 THEN 1 ELSE 0 END) AS active,
+            SUM(CASE WHEN i.is_active = 0 OR i.is_active IS NULL THEN 1 ELSE 0 END) AS inactive,
+            SUM(CASE WHEN i.reorder_level IS NOT NULL AND COALESCE(sb.qty, 0) <= i.reorder_level THEN 1 ELSE 0 END) AS lowStock
+          FROM inv_items i
+          LEFT JOIN (
+            SELECT company_id, item_id, SUM(qty) AS qty
+            FROM inv_stock_balances
+            ${sbWhere}
+            GROUP BY company_id, item_id
+          ) sb
+            ON sb.company_id = i.company_id
+           AND sb.item_id = i.id
+          WHERE i.company_id = :companyId
+          `,
+          { companyId: companyId || null, warehouseId },
+        );
+        const s = statsRows?.[0] || {};
+        payload.stats = {
+          total: Number(s.total || 0),
+          active: Number(s.active || 0),
+          inactive: Number(s.inactive || 0),
+          lowStock: Number(s.lowStock || 0),
+        };
+      }
+
+      res.json(payload);
     } catch (err) {
       next(err);
     }

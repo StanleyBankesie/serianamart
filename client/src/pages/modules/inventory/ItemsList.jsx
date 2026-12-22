@@ -4,7 +4,7 @@
  * along with bulk operations like excel export.
  */
 
-import React, { useEffect, useMemo, useState, useRef } from "react";
+import React, { useCallback, useEffect, useState, useRef } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "react-toastify";
 import { api } from "../../../api/client";
@@ -27,20 +27,52 @@ export default function ItemsList() {
   const [viewMode, setViewMode] = useViewMode();
   const { hasExceptional } = usePermission();
   const [items, setItems] = useState([]);
+  const [totalItems, setTotalItems] = useState(0);
+  const [stats, setStats] = useState({ total: 0, active: 0, inactive: 0, lowStock: 0 });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [itemType, setItemType] = useState("");
   const [status, setStatus] = useState("");
   const [hasBarcode, setHasBarcode] = useState("");
   const [pageSize, setPageSize] = useState(25);
   const [currentPage, setCurrentPage] = useState(1);
   const [sort, setSort] = useState({ key: "item_code", asc: true });
+  const [refreshTick, setRefreshTick] = useState(0);
   const fileInputRef = useRef(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewHeaders, setPreviewHeaders] = useState([]);
   const [previewRows, setPreviewRows] = useState([]);
   const [uploading, setUploading] = useState(false);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedSearch(searchTerm.trim());
+    }, 250);
+    return () => clearTimeout(t);
+  }, [searchTerm]);
+
+  const buildFilterParams = useCallback(
+    (includePaging = true) => {
+      const params = {
+        all: 1,
+        sort_by: sort.key,
+        sort_dir: sort.asc ? "asc" : "desc",
+      };
+      if (debouncedSearch) params.q = debouncedSearch;
+      if (itemType) params.item_type = itemType;
+      if (status) params.status = status;
+      if (hasBarcode) params.has_barcode = hasBarcode;
+      if (includePaging) {
+        params.limit = pageSize;
+        params.offset = (currentPage - 1) * pageSize;
+        params.include_stats = 1;
+      }
+      return params;
+    },
+    [debouncedSearch, itemType, status, hasBarcode, sort, pageSize, currentPage],
+  );
 
   const handleToggleStatus = async (item, targetActive) => {
     const action = targetActive ? "enable" : "disable";
@@ -49,8 +81,7 @@ export default function ItemsList() {
       setLoading(true);
       await api.patch(`/inventory/items/${item.id}/status`, { is_active: targetActive ? 1 : 0 });
       toast.success(`Item ${targetActive ? "enabled" : "disabled"} successfully`);
-      const res = await api.get("/inventory/items?all=1");
-      setItems(Array.isArray(res.data?.items) ? res.data.items : []);
+      setRefreshTick((n) => n + 1);
     } catch (err) {
       toast.error(
         err?.response?.data?.message || err.message || `Failed to ${action} item`,
@@ -109,10 +140,22 @@ export default function ItemsList() {
     setLoading(true);
     setError("");
     api
-      .get("/inventory/items?all=1")
+      .get("/inventory/items", { params: buildFilterParams(true) })
       .then((res) => {
         if (!mounted) return;
-        setItems(Array.isArray(res.data?.items) ? res.data.items : []);
+        const rows = Array.isArray(res.data?.items) ? res.data.items : [];
+        setItems(rows);
+        setTotalItems(
+          res.data?.total !== undefined ? Number(res.data.total) : rows.length,
+        );
+        if (res.data?.stats) {
+          setStats({
+            total: Number(res.data.stats.total || 0),
+            active: Number(res.data.stats.active || 0),
+            inactive: Number(res.data.stats.inactive || 0),
+            lowStock: Number(res.data.stats.lowStock || 0),
+          });
+        }
       })
       .catch((e) => {
         if (!mounted) return;
@@ -125,58 +168,10 @@ export default function ItemsList() {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [buildFilterParams, refreshTick]);
 
-  const stats = useMemo(() => {
-    const total = items.length;
-    const active = items.filter((it) => Boolean(it.is_active)).length;
-    const inactive = total - active;
-    const lowStock = items.filter(
-      (it) =>
-        Number(it.stock_level || 0) <= Number(it.reorder_level || -1) &&
-        it.reorder_level != null,
-    ).length;
-    return { total, active, inactive, lowStock };
-  }, [items]);
-
-  const filtered = useMemo(() => {
-    let base = items.filter((it) => {
-      if (itemType && String(it.item_type || "") !== itemType) return false;
-      if (status && (status === "Y" ? !it.is_active : it.is_active))
-        return false;
-      if (hasBarcode === "Y" && !it.barcode) return false;
-      if (hasBarcode === "N" && it.barcode) return false;
-      return true;
-    });
-    if (searchTerm && searchTerm.trim()) {
-      base = filterAndSort(base, {
-        query: searchTerm,
-        getKeys: (it) => [it.item_name, it.item_code, it.barcode],
-      });
-      return base;
-    }
-    return base.sort((a, b) => {
-      const av = a[sort.key];
-      const bv = b[sort.key];
-      if (av == null && bv == null) return 0;
-      if (av == null) return sort.asc ? -1 : 1;
-      if (bv == null) return sort.asc ? 1 : -1;
-      if (typeof av === "number" && typeof bv === "number") {
-        return sort.asc ? av - bv : bv - av;
-      }
-      const as = String(av).toLowerCase();
-      const bs = String(bv).toLowerCase();
-      if (as < bs) return sort.asc ? -1 : 1;
-      if (as > bs) return sort.asc ? 1 : -1;
-      return 0;
-    });
-  }, [items, searchTerm, itemType, status, hasBarcode, sort]);
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const pageItems = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
-    return filtered.slice(start, start + pageSize);
-  }, [filtered, currentPage, pageSize]);
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+  const pageItems = items;
 
   const onSort = (key) => {
     setSort((prev) =>
@@ -837,8 +832,7 @@ export default function ItemsList() {
           shouldClosePreview = failed === 0;
           if (inserted || updated) {
             toast.success(`Uploaded ${inserted} new, updated ${updated}`);
-            const res = await api.get("/inventory/items?all=1");
-            setItems(Array.isArray(res.data?.items) ? res.data.items : []);
+            setRefreshTick((n) => n + 1);
           }
           if (failed) {
             toast.error(`Skipped ${failed} rows`);
@@ -1071,8 +1065,7 @@ export default function ItemsList() {
       }
       if (success > 0) {
         toast.success(`Uploaded ${success} items`);
-        const res = await api.get("/inventory/items?all=1");
-        setItems(Array.isArray(res.data?.items) ? res.data.items : []);
+        setRefreshTick((n) => n + 1);
       }
       if (failed > 0) {
         shouldClosePreview = false;
@@ -1407,38 +1400,46 @@ export default function ItemsList() {
     window.URL.revokeObjectURL(url);
   };
 
-  const exportItemsExcel = () => {
-    const headers = [
-      "ITEM_CODE",
-      "ITEM_NAME",
-      "ITEM_TYPE",
-      "CATEGORY_NAME",
-      "GROUP_NAME",
-      "UOM",
-      "BARCODE",
-      "STOCK_LEVEL",
-      "COST_PRICE",
-      "SELLING_PRICE",
-      "IS_ACTIVE",
-    ];
-    const rows = filtered.map((it) => [
-      it.item_code ?? "",
-      it.item_name ?? "",
-      it.item_type ?? "",
-      it.category_name ?? "",
-      it.group_name ?? "",
-      it.uom ?? "",
-      it.barcode ?? "",
-      it.stock_level ?? "",
-      it.cost_price ?? "",
-      it.selling_price ?? "",
-      it.is_active ? "Y" : "N",
-    ]);
-    const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
-    autosizeWorksheetColumns(ws);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Items");
-    XLSX.writeFile(wb, "items_export.xlsx");
+  const exportItemsExcel = async () => {
+    try {
+      const res = await api.get("/inventory/items", {
+        params: buildFilterParams(false),
+      });
+      const exportList = Array.isArray(res.data?.items) ? res.data.items : [];
+      const headers = [
+        "ITEM_CODE",
+        "ITEM_NAME",
+        "ITEM_TYPE",
+        "CATEGORY_NAME",
+        "GROUP_NAME",
+        "UOM",
+        "BARCODE",
+        "STOCK_LEVEL",
+        "COST_PRICE",
+        "SELLING_PRICE",
+        "IS_ACTIVE",
+      ];
+      const rows = exportList.map((it) => [
+        it.item_code ?? "",
+        it.item_name ?? "",
+        it.item_type ?? "",
+        it.category_name ?? "",
+        it.group_name ?? "",
+        it.uom ?? "",
+        it.barcode ?? "",
+        it.stock_level ?? "",
+        it.cost_price ?? "",
+        it.selling_price ?? "",
+        it.is_active ? "Y" : "N",
+      ]);
+      const ws = XLSX.utils.aoa_to_sheet([headers, ...rows]);
+      autosizeWorksheetColumns(ws);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Items");
+      XLSX.writeFile(wb, "items_export.xlsx");
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Failed to export items");
+    }
   };
 
   useEffect(() => {
@@ -1570,8 +1571,7 @@ export default function ItemsList() {
 
           <div className="flex justify-between items-center mb-2">
             <div className="text-sm text-slate-600">
-              Showing {Math.min(pageItems.length, filtered.length)} of{" "}
-              {filtered.length} items
+              Showing {pageItems.length} of {totalItems} items
             </div>
             <div>
               <select
@@ -1784,9 +1784,9 @@ export default function ItemsList() {
                 «
               </button>
               <span className="text-sm">
-                {(currentPage - 1) * pageSize + 1}-
-                {Math.min(currentPage * pageSize, filtered.length)} of{" "}
-                {filtered.length}
+                {totalItems === 0 ? 0 : (currentPage - 1) * pageSize + 1}-
+                {Math.min(currentPage * pageSize, totalItems)} of{" "}
+                {totalItems}
               </span>
               <button
                 className="btn-success"
